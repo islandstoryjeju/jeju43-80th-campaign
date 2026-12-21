@@ -604,7 +604,8 @@ fetch('https://mmzxvtlhahqaurhsesfe.supabase.co/rest/v1/rpc/hit',{method:'POST',
   /* 기간 표시 */
   $('#dday').textContent='D-'+diff(D(CONFIG.day80));
   const st=$('#status'), toOpen=diff(D(CONFIG.open)), toClose=diff(D(CONFIG.close));
-  const state=toOpen>0?'soon':toClose<0?'closed':'open';
+  const CLOSE_AT=Date.parse('2026-12-22T00:00:00+09:00'), isClosed=()=>Date.now()>=CLOSE_AT; /* 2026. 12. 21. 24시(한국 시간) 마감 */
+  const state=isClosed()?'closed':toOpen>0?'soon':'open';
   st.dataset.state=state;
   st.querySelector('span').textContent=state==='soon'?'2026. 11. 20 시작 · D-'+toOpen:state==='open'?(toClose===0?'의견 수렴 중 · 오늘 마감':'의견 수렴 중 · 마감까지 D-'+toClose):'의견 수렴이 마감되었습니다';
   const live=!!CONFIG.endpoint;
@@ -691,11 +692,12 @@ fetch('https://mmzxvtlhahqaurhsesfe.supabase.co/rest/v1/rpc/hit',{method:'POST',
       if(!ans[step].length) return fail('항목을 하나 이상 선택해 주세요.',stage.querySelector('input'));
       return go(step+1,true);
     }
+    if(live&&isClosed()){showClosed(); return;}
     if(live&&state!=='open') return fail(state==='soon'?'의견 수렴은 2026년 11월 20일에 시작합니다.':'의견 수렴이 마감되었습니다.');
     const payload={opinion:text.trim()}; ans.forEach((a,i)=>{payload['q'+(i+1)]=a.map(x=>x+1);});
     if(live){
       next.disabled=true; next.textContent='보내는 중';
-      try{const r=await fetch(CONFIG.endpoint,{method:'POST',headers:{'Content-Type':'application/json','apikey':CONFIG.key,'Prefer':'return=minimal'},body:JSON.stringify(payload)}); if(!r.ok) throw 0;}
+      try{const r=await fetch(CONFIG.endpoint,{method:'POST',headers:{'Content-Type':'application/json','apikey':CONFIG.key,'Prefer':'return=minimal'},body:JSON.stringify(payload)}); if(!r.ok){ if(isClosed()){next.disabled=false; next.textContent='의견 보내기'; showClosed(); return;} throw 0; } }
       catch(x){next.disabled=false; next.textContent='의견 보내기'; return fail('보내지 못했습니다. 잠시 뒤 다시 눌러 주세요.',next);}
       next.disabled=false;
       try{localStorage.setItem(SENT,new Date().toISOString().slice(0,10));}catch(x){}
@@ -708,6 +710,18 @@ fetch('https://mmzxvtlhahqaurhsesfe.supabase.co/rest/v1/rpc/hit',{method:'POST',
     $('#mine').innerHTML=Q.map((q,i)=>'<div><dt>'+q.c+'</dt><dd>'+ans[i].map(x=>q.o[x]).join('<br>')+'</dd></div>').join('')+(text.trim()?'<div><dt>자유 의견</dt><dd>'+esc(text.trim()).replace(/\n/g,'<br>')+'</dd></div>':'');
     form.hidden=true; $('#done').hidden=false; paint();
     $('#done').focus({preventScroll:true}); scrollTo({top:scrollY+$('.sv-card').getBoundingClientRect().top-84});
+  }
+  /* 마감 화면 */
+  function showClosed(){
+    st.dataset.state='closed'; st.querySelector('span').textContent='의견 수렴이 마감되었습니다';
+    const cl=document.querySelector('.closing'); if(cl){const d=cl.querySelector('.date'); if(d) d.textContent='의견 수렴이 마감되었습니다. 참여해 주셔서 감사합니다.'; const b=cl.querySelector('.btn'); if(b) b.hidden=true;}
+    const fb=document.getElementById('fab'); if(fb) fb.hidden=true;
+    if(sent&&!already) return;
+    sent=true; form.hidden=true; $('#done').hidden=false; $('#mine').hidden=true;
+    const ac=$('#done .acts'); if(ac) ac.hidden=true;
+    $('#done h3').textContent='의견 수렴이 마감되었습니다';
+    $('#done h3').nextElementSibling.textContent='2026년 11월 20일부터 12월 21일까지 소중한 의견을 보내 주신 국민 여러분께 감사드립니다. 보내 주신 의견은 2028년 제주4·3 제80주년 기념사업의 방향을 찾는 데 쓰겠습니다.';
+    paint(); $$('.bloom .p').forEach(p=>p.classList.add('on'));
   }
   $('#again').onclick=()=>{ans=blank(); text=''; phone=''; step=0; sent=false; form.hidden=false; $('#done').hidden=true; $('#shareMsg').textContent=''; render(true);};
 
@@ -729,6 +743,8 @@ fetch('https://mmzxvtlhahqaurhsesfe.supabase.co/rest/v1/rpc/hit',{method:'POST',
     $('#done h3').textContent='이미 참여해 주셨습니다';
     $('#done h3').nextElementSibling.textContent='소중한 의견 감사합니다. 설문은 기기 한 대에서 한 번만 참여할 수 있습니다. 주변에도 널리 알려 주세요.';
     paint(); $$('.bloom .p').forEach(p=>p.classList.add('on'));}
+  if(live&&isClosed()) showClosed();
+  else if(live){const left=CLOSE_AT-Date.now(); if(left<864e5*2) setTimeout(showClosed,left+500);}
 })();
 </script>
 
